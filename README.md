@@ -333,3 +333,26 @@ Instructions in [localsend/snap/README.md](https://github.com/localsend/snap/blo
 <a href="https://github.com/localsend/localsend/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=localsend/localsend"  alt="Localsend Contributors"/>
 </a>
+
+## LocalSend CodeBuddy Skill
+
+[skills/localsend/](skills/localsend/) 目录提供一个 CodeBuddy 技能（Skill），让 AI 助手能够直接调用 `localsend-cli` 在局域网内发送文件、目录或文本：
+
+- [skills/localsend/SKILL.md](skills/localsend/SKILL.md)：技能主文件，包含触发条件、前置条件、命令参数、完整示例与排错指南。
+- [skills/localsend/references/usage.md](skills/localsend/references/usage.md)：CLI 各子命令与参数的详细参考（依据 `cli/src/main.rs` 整理）。
+
+### 安装
+
+将技能目录复制到 CodeBuddy 的技能目录即可：
+
+```bash
+mkdir -p ~/.codebuddy/skills/
+cp -r skills/localsend ~/.codebuddy/skills/
+```
+
+安装后，当你向 CodeBuddy 提出"用 LocalSend 把这个文件发到手机"之类的请求时，技能会自动生效。
+
+### 前置条件
+
+- 已安装并可在 PATH 中使用 `localsend-cli`；
+- 发送方与接收方在同一局域网内。
