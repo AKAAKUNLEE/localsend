@@ -46,6 +46,10 @@ pub struct Ui {
     /// are buffered and flushed on [Ui::resume].
     suspended: bool,
     buffer: Vec<String>,
+
+    /// Writes the log lines to stderr instead of stdout: the machine-readable
+    /// modes (`--json`) keep stdout for the result object alone.
+    silent: bool,
 }
 
 impl Ui {
@@ -55,6 +59,16 @@ impl Ui {
             status: None,
             suspended: false,
             buffer: Vec::new(),
+            silent: false,
+        }
+    }
+
+    /// A UI that discards every write, for the machine-readable (`--json`)
+    /// modes.
+    pub fn silent() -> Self {
+        Self {
+            silent: true,
+            ..Self::new()
         }
     }
 
@@ -87,6 +101,16 @@ impl Ui {
     }
 
     fn print_block(&mut self, category: Option<Category>, text: &str) {
+        if self.silent {
+            for (i, line) in text.lines().enumerate() {
+                match (i, category) {
+                    (0, Some(category)) => eprintln!("{} {line}", category.tag()),
+                    (_, Some(_)) => eprintln!("  {line}"),
+                    (_, None) => eprintln!("{line}"),
+                }
+            }
+            return;
+        }
         self.clear_status_line();
         for (i, line) in text.lines().enumerate() {
             let formatted = match (i, category) {
@@ -108,6 +132,10 @@ impl Ui {
 
     /// Replaces the status line at the bottom, or removes it with `None`.
     pub fn set_status(&mut self, status: Option<String>) {
+        // The machine-readable modes have no status line.
+        if self.silent {
+            return;
+        }
         if status == self.status {
             return;
         }

@@ -127,6 +127,10 @@ pub(super) struct SendState {
     pub(super) alias: String,
     pub(super) host: String,
     pub(super) total_bytes: u64,
+
+    /// Number of files in the transfer (a text message is one text file).
+    pub(super) files: usize,
+
     pub(super) sent: Arc<AtomicU64>,
     pub(super) cancel: send_task::SendCancel,
     pub(super) speed: SpeedMeter,
@@ -276,6 +280,7 @@ fn spawn_transfer(
         alias: sanitize::single_line(&device.device.alias),
         host,
         total_bytes,
+        files: files.len(),
         sent: progress.clone(),
         cancel: cancel.clone(),
         speed: SpeedMeter::new(),

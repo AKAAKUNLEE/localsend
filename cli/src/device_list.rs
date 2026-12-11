@@ -258,14 +258,14 @@ fn row_item(row: &Row) -> ListItem<'_> {
 }
 
 /// Explains the markers of [`host_label`] below the list.
-const DIRECTION_LEGEND: &str = " ←: reached us  →: reachable  →?: untested  →x: failed";
+pub(crate) const DIRECTION_LEGEND: &str = " ←: reached us  →: reachable  →?: untested  →x: failed";
 
 /// A host for the row, followed by what is known about each direction of
 /// its channel: `←` when the device reached us from the address (nothing
 /// when it never did, which cannot be told from being unable to), then `→`
 /// when we reached the device there, `→?` when that was never tried and
 /// `→x` when it failed. A channel proven both ways reads `←→`.
-fn host_label(host: &DeviceHost) -> String {
+pub(crate) fn host_label(host: &DeviceHost) -> String {
     let inbound = match host.state.inbound {
         Some(_) => "←",
         None => "",

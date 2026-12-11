@@ -1,4 +1,5 @@
 mod devices;
+mod devices_listing;
 mod discovery;
 mod headless;
 mod keys;
@@ -85,34 +86,43 @@ pub enum AppEvent {
 }
 
 pub async fn run(args: Args) -> anyhow::Result<()> {
-    let (payload, target) = match &args.command {
-        Some(Command::Send { to, text, paths }) => {
+    let Some(command) = &args.command else {
+        let storage = storage::Repository::load(&args)?;
+        return run_interactive(storage, Vec::new()).await;
+    };
+    match command {
+        Command::Devices => {
+            let storage = storage::Repository::load(&args)?;
+            devices_listing::run(storage, args.json).await
+        }
+        Command::Send { to, text, paths } => {
             let payload = match text {
                 Some(text) => Payload::Text(sending::read_text(text)?),
                 None => Payload::Files(paths.clone()),
             };
-            (
-                payload,
-                to.as_deref().map(TargetSelector::parse).transpose()?,
-            )
+            if let Payload::Files(paths) = &payload {
+                for path in paths {
+                    anyhow::ensure!(
+                        path.is_file() || path.is_dir(),
+                        "Not a file or directory: {}",
+                        path.display()
+                    );
+                }
+            }
+            let target = to.as_deref().map(TargetSelector::parse).transpose()?;
+            let storage = storage::Repository::load(&args)?;
+            match target {
+                Some(target) => headless::run(storage, target, payload, args.json).await,
+                // clap only accepts `--text` together with `--to`.
+                None => match payload {
+                    Payload::Files(preselected) => {
+                        anyhow::ensure!(!args.json, "`--json` requires a destination (`--to`)");
+                        run_interactive(storage, preselected).await
+                    }
+                    Payload::Text(_) => unreachable!("--text requires --to"),
+                },
+            }
         }
-        None => (Payload::Files(Vec::new()), None),
-    };
-    if let Payload::Files(paths) = &payload {
-        for path in paths {
-            anyhow::ensure!(
-                path.is_file() || path.is_dir(),
-                "Not a file or directory: {}",
-                path.display()
-            );
-        }
-    }
-    let storage = storage::Repository::load(&args)?;
-    match (target, payload) {
-        (Some(target), payload) => headless::run(storage, target, payload).await,
-        (None, Payload::Files(preselected)) => run_interactive(storage, preselected).await,
-        // clap only accepts `--text` together with `--to`.
-        (None, Payload::Text(_)) => unreachable!("--text requires --to"),
     }
 }
 

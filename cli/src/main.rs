@@ -28,6 +28,9 @@ pub enum Command {
         #[arg(value_name = "PATH", required_unless_present = "text", num_args = 1..)]
         paths: Vec<PathBuf>,
     },
+
+    /// List the paired and discovered devices and exit (non-interactive)
+    Devices,
 }
 
 /// LocalSend CLI
@@ -45,6 +48,10 @@ pub struct Args {
     /// Directory where received files are saved [default: config.toml, else the Downloads folder]
     #[arg(long, env = "LOCALSEND_DESTINATION")]
     pub destination: Option<PathBuf>,
+
+    /// Print one machine-readable JSON object on stdout; log lines go to stderr
+    #[arg(long, global = true)]
+    pub json: bool,
 
     #[command(subcommand)]
     pub command: Option<Command>,
@@ -165,5 +172,36 @@ mod tests {
         let args = Args::try_parse_from(["localsend-cli"]).unwrap();
 
         assert!(args.command.is_none());
+        assert!(!args.json);
+    }
+
+    #[test]
+    fn accepts_json_output_for_a_send() {
+        let args =
+            Args::try_parse_from(["localsend-cli", "send", "--json", "--to", "Phone", "one.txt"])
+                .unwrap();
+
+        assert!(args.json);
+        let Some(Command::Send { to, paths, .. }) = args.command else {
+            panic!("expected the send command");
+        };
+        assert_eq!(to.as_deref(), Some("Phone"));
+        assert_eq!(paths, vec![PathBuf::from("one.txt")]);
+    }
+
+    #[test]
+    fn accepts_json_output_for_the_devices_command() {
+        let args = Args::try_parse_from(["localsend-cli", "devices", "--json"]).unwrap();
+
+        assert!(args.json);
+        assert!(matches!(args.command, Some(Command::Devices)));
+    }
+
+    #[test]
+    fn accepts_json_before_the_subcommand() {
+        let args = Args::try_parse_from(["localsend-cli", "--json", "devices"]).unwrap();
+
+        assert!(args.json);
+        assert!(matches!(args.command, Some(Command::Devices)));
     }
 }

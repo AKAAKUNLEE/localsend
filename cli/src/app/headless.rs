@@ -13,17 +13,72 @@ use crate::ui::{Category, Ui};
 use crate::util;
 use localsend::discovery::{DiscoveryEvent, DiscoveryHandle};
 use localsend::http::server::v2::{PrepareUploadDecisionV2, ServerEventV2};
+use serde::Serialize;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
+
+/// The outcome of one headless send, printed as a single JSON object when
+/// `--json` is set. The field names are stable: scripts may rely on them.
+#[derive(Serialize)]
+struct Report {
+    /// Whether to print the object; never serialized.
+    #[serde(skip)]
+    json: bool,
+
+    success: bool,
+
+    /// The destination's alias, once it was discovered.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    alias: Option<String>,
+
+    files: usize,
+    bytes: u64,
+    duration_secs: f64,
+
+    /// The reason of a failed transfer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+impl Report {
+    fn new(json: bool) -> Self {
+        Self {
+            json,
+            success: false,
+            alias: None,
+            files: 0,
+            bytes: 0,
+            duration_secs: 0.0,
+            error: None,
+        }
+    }
+
+    /// Writes the result as one line on stdout; does nothing without `--json`.
+    fn emit(&self) {
+        if !self.json {
+            return;
+        }
+        match serde_json::to_string(self) {
+            Ok(line) => println!("{line}"),
+            Err(err) => eprintln!("Could not serialize the transfer result: {err}"),
+        }
+    }
+}
 
 pub(super) async fn run(
     mut storage: Repository,
     target: TargetSelector,
     payload: Payload,
+    json: bool,
 ) -> anyhow::Result<()> {
-    let mut ui = Ui::new();
+    let started = Instant::now();
+    let mut report = Report::new(json);
+    let mut ui = match json {
+        true => Ui::silent(),
+        false => Ui::new(),
+    };
     let identity = storage.identity.clone();
     let (events_tx, mut events_rx) = mpsc::channel::<AppEvent>(64);
     let Network {
@@ -34,7 +89,15 @@ pub(super) async fn run(
         discovery,
         mut discovery_rx,
         discovery_stop_tx,
-    } = start_network(&identity).await?;
+    } = match start_network(&identity).await {
+        Ok(network) => network,
+        Err(err) => {
+            report.error = Some(format!("{err:#}"));
+            report.duration_secs = started.elapsed().as_secs_f64();
+            report.emit();
+            return Err(err);
+        }
+    };
 
     // Probe the destination's address directly when `--to` is an IP.
     let mut known_channels = storage.paired.known_http_channels();
@@ -116,6 +179,17 @@ pub(super) async fn run(
     };
     ui.set_status(None);
     stop_network(&server, Some(server_stop_tx), &discovery, discovery_stop_tx).await;
+    if let Some(send) = &send {
+        report.alias = Some(send.alias.clone());
+        report.files = send.files;
+        report.bytes = send.total_bytes;
+    }
+    match &result {
+        Ok(()) => report.success = true,
+        Err(err) => report.error = Some(format!("{err:#}")),
+    }
+    report.duration_secs = started.elapsed().as_secs_f64();
+    report.emit();
     result
 }
 
@@ -260,4 +334,35 @@ fn render_progress(ui: &mut Ui, send: &mut Option<SendState>) {
         speed,
         width,
     )));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Report;
+
+    #[test]
+    fn a_success_is_one_json_object() {
+        let mut report = Report::new(true);
+        report.success = true;
+        report.alias = Some("Cute Tomato".to_string());
+        report.files = 3;
+        report.bytes = 12345;
+        report.duration_secs = 4.2;
+
+        assert_eq!(
+            serde_json::to_string(&report).unwrap(),
+            r#"{"success":true,"alias":"Cute Tomato","files":3,"bytes":12345,"duration_secs":4.2}"#
+        );
+    }
+
+    #[test]
+    fn a_failure_carries_the_reason_instead_of_the_alias() {
+        let mut report = Report::new(true);
+        report.error = Some("Destination alias \"Phone\" was not discovered".to_string());
+
+        assert_eq!(
+            serde_json::to_string(&report).unwrap(),
+            r#"{"success":false,"files":0,"bytes":0,"duration_secs":0.0,"error":"Destination alias \"Phone\" was not discovered"}"#
+        );
+    }
 }

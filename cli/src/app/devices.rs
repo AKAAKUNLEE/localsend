@@ -164,7 +164,7 @@ impl App {
 
 /// The addresses a stored device can be dialed at, best first, each with
 /// the state of its channel.
-fn channel_hosts(stored: &StatefulDevice) -> Vec<DeviceHost> {
+pub(super) fn channel_hosts(stored: &StatefulDevice) -> Vec<DeviceHost> {
     stored
         .get_ranked_channels()
         .into_iter()
