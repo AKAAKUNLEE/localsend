@@ -333,3 +333,46 @@ Instructions in [localsend/snap/README.md](https://github.com/localsend/snap/blo
 <a href="https://github.com/localsend/localsend/graphs/contributors">
   <img src="https://contrib.rocks/image?repo=localsend/localsend"  alt="Localsend Contributors"/>
 </a>
+
+## LocalSend MCP Server
+
+本仓库在 `mcp/` 目录下提供一个 **LocalSend MCP (Model Context Protocol) 服务器**，
+可将 LocalSend 的局域网设备发现与文件发送能力作为 MCP 工具暴露给兼容 MCP 的
+客户端（VS Code、Cursor、CodeBuddy 等）。
+
+### 功能与工具
+
+- `localsend_discover()`：通过 UDP 53317 广播/组播扫描局域网中运行 LocalSend
+  的设备，返回设备 IP、别名、版本等信息的 JSON。
+- `localsend_send(file_path, target_ip, port=53317)`：向目标设备发送文件。优先
+  调用本机的 `localsend-cli send --to <ip> <path>`；若未安装 CLI，则回退到
+  LocalSend v2 HTTP API 最小实现。
+
+### 安装与本地测试
+
+```bash
+pip install -r mcp/requirements.txt
+python mcp/server.py          # stdio 传输启动
+```
+
+更多细节见 [mcp/README.md](mcp/README.md)。
+
+### 注册到 MCP 客户端
+
+在 `C:/Users/AKUNLEE/.codebuddy/mcp.json` 中添加（`args` 中请填写
+`mcp/server.py` 在本机的**绝对路径**）：
+
+```json
+{
+  "mcpServers": {
+    "localsend": {
+      "command": "python",
+      "args": ["<绝对路径>/mcp/server.py"],
+      "env": {}
+    }
+  }
+}
+```
+
+注意：发现与发送仅在同一局域网且目标设备运行 LocalSend 时有效；发送后目标设备
+可能仍需确认接收。
